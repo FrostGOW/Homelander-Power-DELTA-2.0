@@ -1,0 +1,141 @@
+-- HOMELANDER POWER SUITE (REWRITTEN)
+-- Controls: [F] Flight | [Hold E] Laser Eyes | [Q] Fling Target
+
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Player = game.Players.LocalPlayer
+local Character = Player.Character or Player.CharacterAdded:Wait()
+local Mouse = Player:GetMouse()
+
+-- Variables
+local flying = false
+local laserActive = false
+local FLIGHT_SPEED = 70
+local LASER_RANGE = 500
+
+-- Ensure character parts exist
+local function getRoot()
+	return Character:FindFirstChild("HumanoidRootPart")
+end
+
+-----------------------------------------------------------
+-- 1. FLIGHT LOGIC
+-----------------------------------------------------------
+local function toggleFlight()
+	flying = not flying
+	local root = getRoot()
+	if not root then return end
+	
+	local bv = root:FindFirstChild("FlightForce") or Instance.new("BodyVelocity")
+	bv.Name = "FlightForce"
+	bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
+	bv.Parent = root
+	
+	if not flying then
+		bv:Destroy()
+	end
+end
+
+-----------------------------------------------------------
+-- 2. INFINITE LASER LOGIC (Hold E)
+-----------------------------------------------------------
+local function fireLaser()
+	if not Character:FindFirstChild("Head") then return end
+	
+	local origin = Character.Head.Position
+	local direction = (Mouse.Hit.p - origin).Unit * LASER_RANGE
+	
+	local raycastParams = RaycastParams.new()
+	raycastParams.FilterDescendantsInstances = {Character}
+	
+	local result = workspace:Raycast(origin, direction, raycastParams)
+	local endPos = result and result.Position or (origin + direction)
+	local dist = (origin - endPos).Magnitude
+	
+	-- Create the Visual Beam
+	local beam = Instance.new("Part")
+	beam.Name = "LaserBeam"
+	beam.Parent = workspace
+	beam.BrickColor = BrickColor.new("Bright red")
+	beam.Material = Enum.Material.Neon
+	beam.Anchored = true
+	beam.CanCollide = false
+	beam.Size = Vector3.new(0.4, 0.4, dist)
+	beam.CFrame = CFrame.new(origin, endPos) * CFrame.new(0, 0, -dist/2)
+	
+	game.Debris:AddItem(beam, 0.05) -- Flickers and updates every frame
+
+	-- Damage Logic
+	if result and result.Instance then
+		local hitModel = result.Instance:FindFirstAncestorOfClass("Model")
+		if hitModel then
+			local hum = hitModel:FindFirstChild("Humanoid")
+			if hum then
+				hum:TakeDamage(1.5) -- Continuous damage (melt effect)
+			end
+		end
+	end
+end
+
+-----------------------------------------------------------
+-- 3. FLING LOGIC (Q)
+-----------------------------------------------------------
+local function flingTarget()
+	local target = Mouse.Target
+	if target and target.Parent:FindFirstChild("Humanoid") then
+		local root = target.Parent:FindFirstChild("HumanoidRootPart")
+		if root then
+			local velocity = Instance.new("BodyAngularVelocity")
+			velocity.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+			velocity.AngularVelocity = Vector3.new(0, 9999, 0) -- The "Spin Fling"
+			velocity.Parent = root
+			game.Debris:AddItem(velocity, 0.5)
+		end
+	end
+end
+
+-----------------------------------------------------------
+-- INPUT HANDLING
+-----------------------------------------------------------
+UIS.InputBegan:Connect(function(input, processed)
+	if processed then return end
+	
+	if input.KeyCode == Enum.KeyCode.F then 
+		toggleFlight() 
+	end
+	
+	if input.KeyCode == Enum.KeyCode.E then 
+		laserActive = true 
+	end
+	
+	if input.KeyCode == Enum.KeyCode.Q then 
+		flingTarget() 
+	end
+end)
+
+UIS.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.E then 
+		laserActive = false 
+	end
+end)
+
+-----------------------------------------------------------
+-- CONTINUOUS UPDATE LOOP
+-----------------------------------------------------------
+RunService.RenderStepped:Connect(function()
+	-- Update Flight Direction
+	if flying then
+		local root = getRoot()
+		local bv = root and root:FindFirstChild("FlightForce")
+		if bv then
+			bv.Velocity = workspace.CurrentCamera.CFrame.LookVector * FLIGHT_SPEED
+		end
+	end
+	
+	-- Update Lasers
+	if laserActive then
+		fireLaser()
+	end
+end)
+
+print("Homelander Power Suite V2 Loaded Successfully")
